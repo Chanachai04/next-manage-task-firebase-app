@@ -3,8 +3,9 @@ import Image from "next/image";
 import Task from "./../../assets/task.png";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, deleteDoc, doc } from "firebase/firestore";
 import { firebasedb } from "@/lib/firebaseConfig";
+import { supabase } from "@/lib/supabaseClient";
 
 type Task = {
   id: string;
@@ -40,6 +41,28 @@ export default function Page() {
   // ฟังก์ชันลบงาน
   const handleDeleteTaskClick = async (id: string, image_url: string) => {
     if (confirm("คุณต้องการลบงานนี้ใช่หรือไม่")) {
+      if (image_url != "") {
+        const image_name = image_url.split("/").pop() as string;
+        //ลบรูปออกจาก storage
+        const { data, error } = await supabase.storage
+          .from("task_bk")
+          .remove([image_name]);
+
+        if (error) {
+          alert("พบปัญหาในการลบรูป กรุณาลองใหม่อีกครั้ง ....");
+          console.log(error.message);
+          return;
+        }
+      }
+
+      try {
+        await deleteDoc(doc(firebasedb, "task", id));
+      } catch (err) {
+        alert("พบปัญหาในการลบงาน กรุณาลองใหม่อีกครั้ง ....");
+        console.log(err);
+        return;
+      }
+
       setTasks(tasks.filter((task) => task.id !== id));
     }
   };

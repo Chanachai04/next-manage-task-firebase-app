@@ -5,7 +5,9 @@ import Task from "@/assets/task.png";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation"; // เปลี่ยนจาก "next/router" เป็น "next/navigation"
-
+import { getDoc, doc, updateDoc } from "firebase/firestore";
+import { firebasedb } from "@/lib/firebaseConfig";
+import { supabase } from "@/lib/supabaseClient";
 export default function Page() {
   const router = useRouter();
   const id = useParams().id; // ดึง id จากพารามิเตอร์ของ URL
@@ -19,7 +21,24 @@ export default function Page() {
 
   // ดึงข้อมูลงานเก่าจากฐานข้อมูลมาแสดง ตาม id ที่ส่งมา
   useEffect(() => {
-    const fetchData = async () => {};
+    const fetchData = async () => {
+      try {
+        const docRef = doc(firebasedb, "task", id as string);
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          setTitle(data.title);
+          setDetail(data.detail);
+          setIsCompleted(data.is_completed);
+          setOldImageFile(data.image_url);
+          setPreviewFile(data.image_url);
+        }
+      } catch (err) {
+        alert("ไม่สามารถดึงข้อมูลงานเก่าได้ กรุณาลองใหม่อีกครั้ง ....");
+        console.log(err);
+        return;
+      }
+    };
     fetchData();
   }, [id]);
 
@@ -34,7 +53,51 @@ export default function Page() {
   // บันทึกและแก้ไขข้อมูลฐานข้อมูลที่ Firebase
   const handleUploadAndUpdate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    // อัพเดตรูปภาพใหม่ไปยัง Supabase Storage
+    let image_url = preview_file || "";
+
+    if (image_file) {
+      if (old_image_file) {
+        const image_name = old_image_file.split("/").pop();
+        const { error } = await supabase.storage
+          .from("task_bk")
+          .remove([image_name as string]);
+        if (error) {
+          alert("พบปัญหาในการลบรูปภาพ");
+          console.log(error.message);
+          return;
+        }
+      }
+
+      const new_image_file_name = `${Date.now()}-${image_file.name}`;
+      const { error: uploadError } = await supabase.storage
+        .from("task_bk")
+        .upload(new_image_file_name, image_file);
+      if (uploadError) {
+        alert("เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ");
+        console.log(uploadError.message);
+        return;
+      } else {
+        const { data } = supabase.storage
+          .from("task_bk")
+          .getPublicUrl(new_image_file_name);
+        image_url = data.publicUrl;
+      }
+    }
+    try {
+      await updateDoc(doc(firebasedb, "task", id as string), {
+        title,
+        detail,
+        image_url,
+        is_completed,
+        update_at: new Date().toISOString(),
+      });
+      alert("บันทึกแก้ไขงานเรียบร้อยแล้ว");
+      router.push("/alltask");
+    } catch (err) {
+      alert("ไม่สามารถบันทึกแก้ไขงานได้ กรุณาลองใหม่อีกครั้ง ....");
+      console.log(err);
+      return;
+    }
   };
 
   return (
